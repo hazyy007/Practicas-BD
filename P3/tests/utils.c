@@ -1,10 +1,11 @@
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
+#include <errno.h>
 #include "utils.h"
 
 int no_deleted_registers = NO_DELETED_REGISTERS;
 
- /* Descripcion: Reemplaza la extension de fileName por ".idx" y guarda el resultado en indexName.*/
 void replaceExtensionByIdx(const char *fileName, char *indexName) {
     char *dot = NULL;
 
@@ -14,6 +15,7 @@ void replaceExtensionByIdx(const char *fileName, char *indexName) {
 
     strcpy(indexName, fileName);
     dot = strrchr(indexName, '.');
+
     if (dot != NULL) {
         strcpy(dot, ".idx");
     } else {
@@ -21,34 +23,65 @@ void replaceExtensionByIdx(const char *fileName, char *indexName) {
     }
 }
 
-/*Descripcion: Crea el fichero de indices si no existe, inicializando root y deleted a -1.*/
 bool createIndex(const char *indexName) {
     FILE *fp = NULL;
+    int raiz, borrado;
+    long tam, numeroNodos;
 
     if (indexName == NULL) {
         return false;
     }
 
     fp = fopen(indexName, "rb");
+
     if (fp != NULL) {
-        fclose(fp);
-        return true;
+        if (fseek(fp, 0, SEEK_END) != 0) {
+            fclose(fp);
+            return false;
+        }
+
+        tam = ftell(fp);
+
+        if (tam < INDEX_HEADER_SIZE || tam > INT_MAX ||
+            (tam - INDEX_HEADER_SIZE) % sizeof(Node) != 0) {
+            fprintf(stderr, "El fichero de indice no es valido.\n");
+            fclose(fp);
+            return false;
+        }
+
+        numeroNodos = (tam - INDEX_HEADER_SIZE) / sizeof(Node);
+
+        if (fseek(fp, 0, SEEK_SET) != 0 ||
+            fread(&raiz, sizeof(int), 1, fp) != 1 ||
+            fread(&borrado, sizeof(int), 1, fp) != 1 ||
+            raiz < -1 || raiz >= numeroNodos ||
+            borrado < -1 || borrado >= numeroNodos) {
+            fclose(fp);
+            return false;
+        }
+
+        return fclose(fp) == 0;
+    }
+
+    if (errno != ENOENT) {
+        fprintf(stderr, "Error al abrir el indice.\n");
+        return false;
     }
 
     fp = fopen(indexName, "wb");
+
     if (fp == NULL) {
         return false;
     }
 
-    /* Escribimos root = -1 y deleted = -1 (8 bytes en total) */
+    
     if (fwrite(&no_deleted_registers, sizeof(int), 1, fp) != 1 ||
         fwrite(&no_deleted_registers, sizeof(int), 1, fp) != 1) {
         fclose(fp);
         return false;
     }
 
-    fclose(fp);
-    return true;
+    return fclose(fp) == 0;
 }
 
 bool createTable(const char *tableName) {
@@ -61,23 +94,37 @@ bool createTable(const char *tableName) {
     }
 
     fp = fopen(tableName, "rb");
+
     if (fp != NULL) {
-        fclose(fp);
+        if (fclose(fp) != 0) {
+            return false;
+        }
     } else {
+        if (errno != ENOENT) {
+            fprintf(stderr, "Error al abrir la tabla.\n");
+            return false;
+        }
+
         fp = fopen(tableName, "wb");
+
         if (fp == NULL) {
             return false;
         }
-        /* Cabecera de 4 bytes con -1 (sin registros borrados) */
+
+        
         if (fwrite(&no_deleted_registers, sizeof(int), 1, fp) != 1) {
             fclose(fp);
             return false;
         }
-        fclose(fp);
+
+        if (fclose(fp) != 0) {
+            return false;
+        }
     }
 
-    /* Reservamos memoria para el nombre del .idx (+5 para ".idx" y '\0') */
+    
     indexName = (char *)malloc(strlen(tableName) + 5);
+
     if (indexName == NULL) {
         return false;
     }
@@ -207,11 +254,97 @@ void printTree(size_t level, const char *indexName) {
 
     fclose(fichero);
 }
+
 bool findKey(const char *book_id, const char *indexName,
              int *nodeIDOrDataOffset) {
-    (void)book_id;
-    (void)indexName;
-    (void)nodeIDOrDataOffset;
+    FILE *fichero;
+    Node nodo;
+    int actual, comparacion;
+    long tam, numeroNodos, pasos = 0;
+
+    errno = 0;
+
+    if (book_id == NULL || indexName == NULL ||
+        nodeIDOrDataOffset == NULL) {
+        errno = EIO;
+        return false;
+    }
+
+    *nodeIDOrDataOffset = -1;
+    fichero = fopen(indexName, "rb");
+
+    if (fichero == NULL) {
+        fprintf(stderr, "Error al abrir el indice.\n");
+        errno = EIO;
+        return false;
+    }
+
+    if (fseek(fichero, 0, SEEK_END) != 0) {
+        fclose(fichero);
+        errno = EIO;
+        return false;
+    }
+
+    tam = ftell(fichero);
+
+    if (tam < INDEX_HEADER_SIZE || tam > INT_MAX ||
+        (tam - INDEX_HEADER_SIZE) % sizeof(Node) != 0) {
+        fprintf(stderr, "El fichero de indice no es valido.\n");
+        fclose(fichero);
+        errno = EIO;
+        return false;
+    }
+
+    numeroNodos = (tam - INDEX_HEADER_SIZE) / sizeof(Node);
+
+    if (fseek(fichero, 0, SEEK_SET) != 0 ||
+        fread(&actual, sizeof(int), 1, fichero) != 1) {
+        fclose(fichero);
+        errno = EIO;
+        return false;
+    }
+
+    while (actual != -1) {
+        if (actual < 0 || actual >= numeroNodos ||
+            ++pasos > numeroNodos ||
+            fseek(fichero, INDEX_HEADER_SIZE +
+                  (long)actual * sizeof(Node), SEEK_SET) != 0 ||
+            fread(&nodo, sizeof(Node), 1, fichero) != 1) {
+            fprintf(stderr, "Error al buscar en el indice.\n");
+            fclose(fichero);
+            errno = EIO;
+            return false;
+        }
+
+        comparacion = memcmp(book_id, nodo.book_id, PK_SIZE);
+
+        if (comparacion == 0) {
+            *nodeIDOrDataOffset = nodo.offset;
+
+            if (fclose(fichero) != 0) {
+                errno = EIO;
+                return false;
+            }
+
+            errno = 0;
+            return true;
+        }
+
+        *nodeIDOrDataOffset = actual;
+
+        if (comparacion < 0) {
+            actual = nodo.left;
+        } else {
+            actual = nodo.right;
+        }
+    }
+
+    if (fclose(fichero) != 0) {
+        errno = EIO;
+        return false;
+    }
+
+    errno = 0;
     return false;
 }
 
@@ -228,6 +361,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName) {
     }
 
     fichero = fopen(indexName, "rb+");
+
     if (fichero == NULL) {
         fprintf(stderr, "Error al abrir el indice.\n");
         return false;
@@ -239,6 +373,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName) {
     }
 
     tam = ftell(fichero);
+
     if (tam < INDEX_HEADER_SIZE || tam > INT_MAX ||
         (tam - INDEX_HEADER_SIZE) % sizeof(Node) != 0) {
         fprintf(stderr, "El fichero de indice no es valido.\n");
@@ -258,6 +393,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName) {
     }
 
     actual = raiz;
+
     while (actual != -1) {
         if (actual < 0 || actual >= numeroNodos ||
             ++pasos > numeroNodos ||
@@ -270,6 +406,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName) {
         }
 
         comparacion = memcmp(book_id, nodo.book_id, PK_SIZE);
+
         if (comparacion == 0) {
             fprintf(stderr, "La clave ya existe.\n");
             fclose(fichero);
@@ -300,6 +437,7 @@ bool addIndexEntry(char *book_id, int bookOffset, const char *indexName) {
         }
 
         siguiente = nodo.left;
+
         if (siguiente < -1 || siguiente >= numeroNodos ||
             siguiente == borrado) {
             fclose(fichero);
@@ -351,10 +489,12 @@ bool addTableEntry(Book *book, const char *tableName,
     }
 
     errno = 0;
+
     if (findKey(book->book_id, indexName, &resultado)) {
         fprintf(stderr, "La clave ya existe.\n");
         return false;
     }
+
     if (errno != 0) {
         return false;
     }

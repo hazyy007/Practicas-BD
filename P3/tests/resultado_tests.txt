@@ -1,0 +1,51 @@
+La clave ya existe.
+* checkcreateTablecreateIndex: OK
+* checkcreateTable: OK
+* checkcreateTablecreateIndex: OK
+* checkFindKey: OK
+-----Original tree-------
+MAR2 (0): 4
+    l MAR0 (2): 37
+        l BAR0 (5): 88
+            r CAR5 (9): 157
+        r MAR1 (6): 105
+    r VAR1 (3): 53
+        l PAR2 (7): 121
+            r RAR2 (10): 174
+        r WAR3 (1): 21
+-----after adding VAR2-------
+MAR2 (0): 4
+    l MAR0 (2): 37
+        l BAR0 (5): 88
+            r CAR5 (9): 157
+        r MAR1 (6): 105
+    r VAR1 (3): 53
+        l PAR2 (7): 121
+            r RAR2 (10): 174
+        r WAR3 (1): 21
+            l VAR2 (4): 123
+-----after adding VAR3-------
+MAR2 (0): 4
+    l MAR0 (2): 37
+        l BAR0 (5): 88
+            r CAR5 (9): 157
+        r MAR1 (6): 105
+    r VAR1 (3): 53
+        l PAR2 (7): 121
+            r RAR2 (10): 174
+        r WAR3 (1): 21
+            l VAR2 (4): 123
+                r VAR3 (8): 321
+-----after adding VAR4-------
+MAR2 (0): 4
+    l MAR0 (2): 37
+        l BAR0 (5): 88
+            r CAR5 (9): 157
+        r MAR1 (6): 105
+    r VAR1 (3): 53
+        l PAR2 (7): 121
+            r RAR2 (10): 174
+        r WAR3 (1): 21
+            l VAR2 (4): 123
+                r VAR3 (8): 321
+                    r VAR4 (11): 678
