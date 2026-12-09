@@ -24,6 +24,7 @@ void checkPrint(const char * indexName);
 void createTestIndexFile(const char * indexName);
 void checkFindKey(const char * indexName);
 void checkAddIndexEntry(const char * indexName);
+void checkAddTableEntry(void);
 
 Node a[TEST_ARRAY_SIZE];
 char sort_a[SORTED_TEST_ARRAY_SIZE][PK_SIZE+1];
@@ -48,6 +49,7 @@ int main() {
     createTestFiles(tableName, indexName);
     checkPrint(indexName);
     checkFindKey(indexName);
+    checkAddIndexEntry(indexName);
     checkAddIndexEntry(indexName);
 #ifdef NEVERDEFINED
 #endif

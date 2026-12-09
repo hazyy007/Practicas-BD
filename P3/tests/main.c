@@ -1,3 +1,10 @@
+/*
+ * Fichero: main.c
+ * Autores: Alejandro Dominguez y Sergio Romera
+ * Descripcion: Interfaz de usuario por consola para gestionar tablas e indices
+ * mediante los comandos use, insert, print y exit.
+ */
+
 #include "utils.h"
 #include <stdlib.h>
 #include <string.h>
@@ -5,17 +12,25 @@
 #include <errno.h>
 #include <limits.h>
 
-/* Lee una linea y descarta lo que sobra si es demasiado larga. */
+/*
+ * Autores: Alejandro Dominguez y Sergio Romera
+ * Descripcion: Muestra un mensaje por pantalla, lee una linea de stdin sin
+ * desbordar el buffer, elimina el salto de linea final (\n / \r\n)
+ * y descarta el resto de la entrada si excede la capacidad.
+ * Devuelve 1 si lee correctamente, 0 en EOF y -1 si se excedio.
+ */
 static int leerLinea(const char *mensaje, char *texto, int capacidad) {
     char *salto;
     int caracter;
 
+    /* Paso 1: Mostrar prompt y leer de entrada estandar */
     printf("%s", mensaje);
 
     if (fgets(texto, capacidad, stdin) == NULL) {
         return 0;
     }
 
+    /* Paso 2: Localizar y eliminar el salto de linea (y \r si viene de Windows) */
     salto = strchr(texto, '\n');
 
     if (salto != NULL) {
@@ -32,6 +47,7 @@ static int leerLinea(const char *mensaje, char *texto, int capacidad) {
         return 1;
     }
 
+    /* Paso 3: Si la linea era mas larga que el buffer, vaciar hasta el \n */
     while ((caracter = getchar()) != '\n' && caracter != EOF) {
     }
 
@@ -39,7 +55,11 @@ static int leerLinea(const char *mensaje, char *texto, int capacidad) {
     return -1;
 }
 
-/* Comprueba que la clave tenga cuatro letras o numeros. */
+/*
+ * Autores: Alejandro Dominguez y Sergio Romera
+ * Descripcion: Valida que una clave primaria tenga exactamente PK_SIZE (4)
+ * caracteres y que todos sean alfanumericos.
+ */
 static bool claveValida(const char *clave) {
     int i;
 
@@ -56,7 +76,12 @@ static bool claveValida(const char *clave) {
     return true;
 }
 
-/* Lee los comandos y llama a las funciones de utils.c. */
+/*
+ * Autores: Alejandro Dominguez y Sergio Romera
+ * Descripcion: Bucle principal del menu interactivo. Interpreta los comandos
+ * use, insert, print y exit, valida las entradas del usuario y
+ * delega las operaciones sobre disco en las funciones de utils.c.
+ */
 int main(void) {
     char comando[32];
     char tabla[256] = "";
@@ -72,9 +97,11 @@ int main(void) {
     int lectura;
     bool ascii;
 
+    /* Desactivar buffering de stdout para mostrar prompts inmediatamente */
     setvbuf(stdout, NULL, _IONBF, 0);
     printf("Tablas e indices\n");
 
+    /* Bucle principal de lectura y ejecucion de comandos */
     while (1) {
         printf("\nuse | insert | print | exit\n");
         lectura = leerLinea("Comando > ", comando, sizeof(comando));
@@ -87,9 +114,11 @@ int main(void) {
             continue;
         }
 
+        /* Comando exit: finalizar la aplicacion */
         if (strcmp(comando, "exit") == 0) {
             break;
 
+        /* Comando use: seleccionar o crear una tabla y su indice asociado */
         } else if (strcmp(comando, "use") == 0) {
             lectura = leerLinea("Tabla (.dat) > ", nombre, sizeof(nombre));
 
@@ -114,6 +143,7 @@ int main(void) {
                 fprintf(stderr, "No se pudo seleccionar la tabla.\n");
             }
 
+        /* Comando insert: validar clave y titulo ASCII e insertar en disco */
         } else if (strcmp(comando, "insert") == 0) {
             if (tabla[0] == '\0') {
                 fprintf(stderr, "Error: selecciona una tabla con use.\n");
@@ -146,6 +176,7 @@ int main(void) {
                 continue;
             }
 
+            /* Comprobar que todos los caracteres del titulo sean ASCII */
             ascii = true;
 
             for (i = 0; titulo[i] != '\0'; i++) {
@@ -169,6 +200,7 @@ int main(void) {
                 fprintf(stderr, "No se pudo insertar el libro.\n");
             }
 
+        /* Comando print: pedir profundidad y mostrar el arbol de indice */
         } else if (strcmp(comando, "print") == 0) {
             if (tabla[0] == '\0') {
                 fprintf(stderr, "Error: selecciona una tabla con use.\n");
